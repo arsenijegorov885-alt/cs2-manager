@@ -2362,3 +2362,185 @@ function getOtTarget(myS,foeS){
     }
   </script>
 </body></html>
+<script id="update_pro_pack">
+(function(){
+  const ALL_MAPS_PRO = Array.of("Mirage", "Inferno", "Nuke", "Ancient", "Anubis", "Dust2", "Cache");
+
+  window.getOtTarget = function(myS, foeS){
+    if(myS < 12 || foeS < 12) return 13;
+    const otNum = Math.floor((Math.min(myS, foeS) - 12) / 3);
+    return 16 + otNum * 3;
+  };
+
+  const _origAll = window.all;
+  window.all = function(){
+    _origAll();
+    if(st.tid){
+      const t = TR.find(function(x){ return x.id === st.tid || x.name === st.tid; });
+      const btn = document.getElementById("simBtn") || Array.from(document.querySelectorAll("button")).find(function(b){
+        return b.innerText && b.innerText.indexOf("Пик-баны и матч:") !== -1;
+      });
+      if(t && btn){
+        const stgsArr = Array.isArray(t.stgs) ? t.stgs : (Array.isArray(t.stages) ? t.stages : Array.of("1/4 финала", "Полуфинал", "Гранд-финал"));
+        const foesArr = Array.isArray(t.foes) ? t.foes : (t.foes ? Array.of(t.foes) : Array.of("Team Spirit", "Natus Vincere", "G2 Esports"));
+        const foe = foesArr.at(Math.min(st.stg || 0, foesArr.length - 1)) || foesArr.at(0);
+        const isGF = (!st.isThirdPlace && (st.stg || 0) >= stgsArr.length - 1);
+        const stageTxt = st.isThirdPlace ? "Матч за 3-е место" : (stgsArr.at(st.stg || 0) || "Плей-офф");
+        btn.innerText = "Пик-баны и матч: " + t.name + " • " + stageTxt + " vs " + foe + " (" + (isGF ? "BO5" : "BO3") + ")";
+      }
+    }
+  };
+
+  window.openVeto = function(){
+    const t = TR.find(function(x){ return x.id === st.tid; });
+    if(!t) return;
+    const stgsArr = Array.isArray(t.stgs) ? t.stgs : (Array.isArray(t.stages) ? t.stages : Array.of("1/4 финала", "Полуфинал", "Гранд-финал"));
+    const foesArr = Array.isArray(t.foes) ? t.foes : Array.of(t.foes);
+    const foe = foesArr.at(Math.min(st.stg, foesArr.length - 1)) || foesArr.at(0);
+    const isGF = (!st.isThirdPlace && st.stg >= stgsArr.length - 1);
+    vetoState = { foe: foe, isGF: isGF, step: 0, banned: Array.of(), picked: Array.of(), log: Array.of(), stgsArr: stgsArr };
+    const tmEl = document.getElementById("vTeams");
+    if(tmEl) tmEl.innerText = st.club + " vs " + foe;
+    const stEl = document.getElementById("vStage");
+    if(stEl){
+      if(st.isThirdPlace) stEl.innerText = "МАТЧ ЗА 3-Е МЕСТО (BO3)";
+      else if(isGF) stEl.innerText = "ГРАНД-ФИНАЛ (BO5 • 5 КАРТ)";
+      else stEl.innerText = t.name + " • " + (stgsArr.at(st.stg) || "Плей-офф") + " (BO3)";
+    }
+    rVeto();
+    document.getElementById("vetoMod").style.display = "flex";
+  };
+
+  window.rVeto = function(){
+    if(!vetoState) return;
+    const mod = document.getElementById("vetoMod");
+    const grid = document.getElementById("vGrid") || Array.from(mod.querySelectorAll("div")).find(function(el){ return el.style.display === "grid"; });
+    const logEl = document.getElementById("vLog");
+    if(logEl) logEl.innerText = vetoState.log.join(" • ");
+    if(!grid) return;
+    grid.innerHTML = "";
+    const isGF = vetoState.isGF, action = vetoState.step === 0 ? "BAN" : "PICK";
+    const hintEl = document.getElementById("vHint");
+    if(hintEl){
+      hintEl.innerText = vetoState.step === 0
+        ? "Шаг 1: Забань неудобную карту (соперник забанит следом)"
+        : (!isGF ? "Шаг 2: Пикни свою коронную карту (соперник выберет 2-ю, оставшаяся — десайдер)!"
+          : (vetoState.step === 1 ? "Шаг 2 (BO5): Пикни 1-ю карту" : "Шаг 3 (BO5): Пикни 3-ю карту"));
+    }
+    ALL_MAPS_PRO.forEach(function(mp){
+      const isBanned = vetoState.banned.indexOf(mp) !== -1;
+      const isPicked = vetoState.picked.indexOf(mp) !== -1;
+      const myWr = getMapWr(st.club, mp), foeWr = getMapWr(vetoState.foe, mp);
+      const card = document.createElement("div");
+      card.style.cssText = "background:var(--c);border:1px solid " + (isBanned ? "var(--r)" : (isPicked ? "var(--g)" : "var(--b)")) + ";border-radius:10px;padding:12px;opacity:" + ((isBanned || isPicked) ? "0.55" : "1");
+      const badge = isBanned ? '<span style="color:var(--r);font-weight:800">✕ БАН</span>' : (isPicked ? '<span style="color:var(--g);font-weight:800">✓ ПИК #' + (vetoState.picked.indexOf(mp) + 1) + '</span>' : "");
+      card.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>' + mp + '</b>' + badge + '</div>' +
+        '<div style="font-size:12px;color:var(--m);margin-bottom:8px">Мы: <b style="color:' + (myWr >= foeWr ? "var(--g)" : "var(--r)") + '">' + myWr + '%</b> | ' + vetoState.foe + ': <b>' + foeWr + '%</b></div>';
+      if(!isBanned && !isPicked){
+        const btn = document.createElement("button");
+        btn.className = action === "BAN" ? "btn br" : "btn bg";
+        btn.style.width = "100%";
+        btn.innerText = action === "BAN" ? "Забанить карту" : "Пикнуть карту";
+        btn.onclick = function(){ handleVetoClick(mp); };
+        card.appendChild(btn);
+      }
+      grid.appendChild(card);
+    });
+  };
+
+  window.handleVetoClick = function(mp){
+    const rem = function(){ return ALL_MAPS_PRO.filter(function(m){ return vetoState.banned.indexOf(m) === -1 && vetoState.picked.indexOf(m) === -1; }); };
+    const bestFoe = function(l){ return l.slice().sort(function(a, b){ return getMapWr(vetoState.foe, b) - getMapWr(vetoState.foe, a); }).at(0); };
+    const worstFoe = function(l){ return l.slice().sort(function(a, b){ return getMapWr(vetoState.foe, a) - getMapWr(vetoState.foe, b); }).at(0); };
+    if(vetoState.step === 0){
+      vetoState.banned.push(mp);
+      const fb = worstFoe(rem());
+      vetoState.banned.push(fb);
+      vetoState.log.push("Мы забанили " + mp, vetoState.foe + " забанили " + fb);
+      vetoState.step = 1;
+      rVeto();
+      return;
+    }
+    if(!vetoState.isGF){
+      vetoState.picked.push(mp);
+      vetoState.picked.push(bestFoe(rem()));
+      const left = rem();
+      vetoState.picked.push(left.at(Math.floor(Math.random() * left.length)));
+      document.getElementById("vetoMod").style.display = "none";
+      sim();
+      return;
+    }
+    if(vetoState.step === 1){
+      vetoState.picked.push(mp);
+      const fp1 = bestFoe(rem());
+      vetoState.picked.push(fp1);
+      vetoState.log.push("Пик 1: " + mp, "Пик 2: " + fp1);
+      vetoState.step = 2;
+      rVeto();
+    }else{
+      vetoState.picked.push(mp);
+      vetoState.picked.push(bestFoe(rem()));
+      vetoState.picked.push(rem().at(0));
+      document.getElementById("vetoMod").style.display = "none";
+      sim();
+    }
+  };
+
+  window.sim = function(){
+    if(st.roster.length < 5) return alert("Регламент: в составе должно быть ровно 5 игроков!");
+    enforceFullRosters();
+    const t = TR.find(function(x){ return x.id === st.tid; });
+    const stgsArr = Array.isArray(t.stgs) ? t.stgs : (Array.isArray(t.stages) ? t.stages : Array.of("1/4 финала", "Полуфинал", "Гранд-финал"));
+    const isGF = (!st.isThirdPlace && st.stg >= stgsArr.length - 1);
+    const needMaps = isGF ? 3 : 2;
+    const foesArr = Array.isArray(t.foes) ? t.foes : Array.of(t.foes);
+    const foe = vetoState ? vetoState.foe : (foesArr.at(Math.min(st.stg, foesArr.length - 1)) || foesArr.at(0));
+    const maps = vetoState && vetoState.picked.length ? vetoState.picked.slice() : Array.of("Mirage", "Inferno", "Nuke");
+    if(isGF) ALL_MAPS_PRO.forEach(function(m){ if(maps.length < 5 && maps.indexOf(m) === -1) maps.push(m); });
+    const foeRoster = DB.filter(function(x){ return x.team === foe; }).slice(0, 5);
+    const foeNames = foeRoster.length >= 5 ? foeRoster.map(function(x){ return x.name; }) : Array.of(foe+"_1",foe+"_2",foe+"_3",foe+"_4",foe+"_5");
+    lv = { t:t, stgsArr:stgsArr, foe:foe, maps:maps, mapIdx:0, myMaps:0, foeMaps:0, needMaps:needMaps, isGrandFinal:isGF, isThirdPlace:Boolean(st.isThirdPlace), myScore:0, foeScore:0, timeouts:3, foeTimeouts:3, otBonusGiven:{}, callBonus:0, streak:0, mapFinished:false, foeNames:foeNames, feed:Array.of(), players:st.roster.map(function(p){ return {name:p.name, role:p.role, hltv:p.liveHltv||p.hltv, k:0, d:0}; }) };
+    document.getElementById("lvMyTeam").innerText = st.club;
+    document.getElementById("lvFoeTeam").innerText = foe;
+    startLvMap();
+    document.getElementById("liveMod").style.display = "flex";
+  };
+
+  window.startLvMap = (function(orig){
+    return function(){
+      orig();
+      if(lv){ lv.foeTimeouts = 3; lv.otBonusGiven = {}; }
+    };
+  })(window.startLvMap);
+
+  window.stepLvRound = (function(orig){
+    return function(){
+      if(!lv || lv.mapFinished) return;
+      if(lv.myScore >= 12 && lv.foeScore >= 12 && (lv.myScore - 12) % 3 === 0 && lv.myScore === lv.foeScore){
+        const k = lv.myScore + ":" + lv.foeScore;
+        if(!lv.otBonusGiven) lv.otBonusGiven = {};
+        if(!lv.otBonusGiven[k]){
+          lv.otBonusGiven[k] = true;
+          lv.timeouts = (lv.timeouts || 0) + 1;
+          lv.foeTimeouts = (lv.foeTimeouts || 0) + 1;
+          const b = document.getElementById("lvTimeoutBtn");
+          if(b){ b.disabled = false; b.innerText = "Перерыв (" + lv.timeouts + ")"; }
+          lv.feed.unshift("⏱️ <b>Допы (" + k + ")!</b> Обе команды получили <b>+1 тактический таймаут</b> (у нас: " + lv.timeouts + ", у " + lv.foe + ": " + lv.foeTimeouts + ").");
+        }
+      }
+      if(lv.foeTimeouts === undefined) lv.foeTimeouts = 3;
+      const rn = lv.myScore + lv.foeScore + 1;
+      const mp = (lv.myScore === 12 && lv.foeScore < 12) || (lv.myScore >= 15 && (lv.myScore - 12) % 3 === 0 && lv.myScore > lv.foeScore);
+      if(lv.foeTimeouts > 0 && rn > 3 && ((lv.streak >= 3 && Math.random() < 0.85) || (mp && Math.random() < 0.90) || (lv.myScore - lv.foeScore >= 4 && Math.random() < 0.55))){
+        lv.foeTimeouts--;
+        lv.streak = 0;
+        lv.feed.unshift("⏸️ <b>Тактический перерыв берёт " + lv.foe + "!</b> Тренер соперника сбил наш темп (осталось таймаутов: " + lv.foeTimeouts + ").");
+        renderLv();
+        return;
+      }
+      orig();
+    };
+  })(window.stepLvRound);
+
+  window.renderLv = function(){
+    if(!lv) return;
