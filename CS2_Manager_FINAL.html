@@ -2544,12 +2544,28 @@ function getOtTarget(myS,foeS){
 
   window.renderLv = function(){
     if(!lv) return;
+    const fmtTxt = lv.isGrandFinal ? "BO5 ГРАНД-ФИНАЛ" : (lv.isThirdPlace ? "BO3 МАТЧ ЗА 3-Е МЕСТО" : "BO3");
+    document.getElementById("lvStage").innerText = fmtTxt + " • КАРТА " + (lv.mapIdx + 1) + "/" + lv.maps.length + ": " + lv.maps.at(lv.mapIdx).toUpperCase();
+    document.getElementById("lvSeries").innerText = "Счёт по картам (до " + (lv.needMaps || 2) + " побед): " + lv.myMaps + " : " + lv.foeMaps;
+    document.getElementById("lvMyScore").innerText = lv.myScore;
+    document.getElementById("lvFoeScore").innerText = lv.foeScore;
+    document.getElementById("lvFeed").innerHTML = lv.feed.map(function(x){ return '<div style="margin-bottom:4px;border-bottom:1px solid #1e2638;padding-bottom:3px">' + x + '</div>'; }).join("");
+    const totR = Math.max(1, lv.myScore + lv.foeScore);
+    document.getElementById("lvSbBody").innerHTML = lv.players.map(function(p){
+      const liveR = Math.max(0.45, Math.min(2.15, 0.72 + (p.k / totR) * 0.65 - (p.d / totR) * 0.25)).toFixed(2);
+      return '<tr><td><b>' + p.name + '</b> <span style="font-size:10px;color:var(--m)">' + p.role + '</span></td><td style="color:var(--g)">' + p.k + '</td><td style="color:var(--r)">' + p.d + '</td><td><b>' + liveR + '</b></td></tr>';
+    }).join("");
+  };
+  all();
+})();
+</script>
+
 <script id="update_mvp_stickers_staff">
 (function(){
   const STAFF_LIST = Array.of(
-    { id: "coach", role: "Главный тренер", name: "B1ad3 / zonic Style", price: 120000, salary: 8000, desc: "+8% к силе после таймаута, +5 к морали после матчей" },
-    { id: "analyst", role: "Тактический аналитик", name: "Data & Demo Analyst", price: 85000, salary: 5500, desc: "+12% к шансу победы на пистолетках (1-й и 13-й раунд)" },
-    { id: "mental", role: "Ментал и фитнес-тренер", name: "Performance Coach", price: 70000, salary: 4500, desc: "Тренировки игроков дают x1.5 эффекта, меньше спад формы" }
+    { id: "coach", role: "Главный тренер", price: 120000, desc: "+8% к силе после таймаута, +4 к морали после матчей" },
+    { id: "analyst", role: "Тактический аналитик", price: 85000, desc: "+12% к шансу победы на пистолетках (1-й и 13-й раунд)" },
+    { id: "mental", role: "Ментал и фитнес-тренер", price: 70000, desc: "Тренировки игроков дают x1.5 эффекта" }
   );
 
   function ensureProState(){
@@ -2610,9 +2626,8 @@ function getOtTarget(myS,foeS){
     if(!st.tid) return;
     const t = TR.find(function(x){ return x.id === st.tid || x.name === st.tid; });
     if(!t) return;
-    const isMajor = (t.name && t.name.toLowerCase().indexOf("major") !== -1) || (t.tier && String(t.tier).toLowerCase().indexOf("major") !== -1) || ((Array.isArray(t.prz) ? t.prz.at(0) : t.prz) >= 500000);
+    const isMajor = (t.name && t.name.toLowerCase().indexOf("major") !== -1) || ((Array.isArray(t.prz) ? t.prz.at(0) : t.prz) >= 500000);
     if(!isMajor) return;
-
     const key = t.id + "_base";
     if(!st.stickers.some(function(s){ return s.key === key; })){
       const clubPts = (st.hltvClubs && st.hltvClubs[st.club]) ? (st.hltvClubs[st.club].pts || 300) : 300;
@@ -2643,18 +2658,15 @@ function getOtTarget(myS,foeS){
         '</div>';
       }).join("");
     }
-
     const totalStickers = st.stickers.reduce(function(acc, x){ return acc + x.amount; }, 0);
     const sc = document.getElementById("stickerCounter");
     if(sc) sc.innerText = "Всего со стикеров: $" + totalStickers.toLocaleString() + " • Медалей MVP в клубе: " + st.mvpHistory.filter(function(m){ return m.team === st.club; }).length;
-
     const sl = document.getElementById("stickersList");
     if(sl){
       sl.innerHTML = st.stickers.length
         ? st.stickers.map(function(x){ return '<div style="padding:3px 0;border-bottom:1px solid #1e2638">🎟️ <b>' + x.title + '</b> — <span style="color:var(--g)">+$' + x.amount.toLocaleString() + '</span></div>'; }).join("")
-        : 'Выйдите на турнир уровня <b>Major</b>, чтобы Valve выпустили командные и автограф-стикеры!';
+        : 'Выйдите на турнир уровня <b>Major</b>, чтобы Valve выпустили стикеры клуба!';
     }
-
     const ml = document.getElementById("mvpList");
     if(ml){
       ml.innerHTML = st.mvpHistory.length
@@ -2692,22 +2704,14 @@ function getOtTarget(myS,foeS){
     if(!lv || lv.mapFinished) return _origStepHub();
     ensureProState();
     const rn = lv.myScore + lv.foeScore + 1;
-    if(st.staff && st.staff.analyst && (rn === 1 || rn === 13)){
-      lv.callBonus = (lv.callBonus || 0) + 1;
-    }
-    if(st.staff && st.staff.coach && lv.justTimedOut){
-      lv.callBonus = (lv.callBonus || 0) + 1;
-      lv.justTimedOut = false;
-    }
+    if(st.staff && st.staff.analyst && (rn === 1 || rn === 13)) lv.callBonus = (lv.callBonus || 0) + 1;
+    if(st.staff && st.staff.coach && lv.justTimedOut){ lv.callBonus = (lv.callBonus || 0) + 1; lv.justTimedOut = false; }
     return _origStepHub();
   };
 
   if(typeof window.useTimeout === "function"){
     const _origUseTo = window.useTimeout;
-    window.useTimeout = function(){
-      _origUseTo();
-      if(lv) lv.justTimedOut = true;
-    };
+    window.useTimeout = function(){ _origUseTo(); if(lv) lv.justTimedOut = true; };
   }
 
   const _origFinishSeriesHub = window.finishLvSeries;
@@ -2724,64 +2728,3 @@ function getOtTarget(myS,foeS){
         st.tStats[tid][lp.name].maps += mapsCnt;
       });
     }
-    if(st.staff && st.staff.coach){
-      st.morale = Math.min(100, (st.morale || 70) + 4);
-    }
-    _origFinishSeriesHub();
-  };
-
-  if(typeof window.endT === "function"){
-    const _origEndTHub = window.endT;
-    window.endT = function(t, placeTxt, prize, rankIdx){
-      ensureProState();
-      let mvpName = "", mvpTeam = st.club, mvpRat = 0;
-      const stats = (t && st.tStats && st.tStats[t.id]) ? st.tStats[t.id] : null;
-      if(rankIdx <= 1 && stats){
-        Object.keys(stats).forEach(function(nm){
-          const avg = stats[nm].sum / Math.max(1, stats[nm].maps);
-          if(avg > mvpRat){ mvpRat = avg; mvpName = nm; }
-        });
-      }
-      if(!mvpName){
-        const foesArr = Array.isArray(t.foes) ? t.foes : Array.of("Team Spirit");
-        mvpTeam = foesArr.at(foesArr.length - 1) || "Team Spirit";
-        const foeStars = DB.filter(function(x){ return x.team === mvpTeam; });
-        const star = foeStars.at(0) || DB.at(0);
-        mvpName = star ? star.name : "donk";
-        mvpRat = Number((1.24 + Math.random() * 0.18).toFixed(2));
-      }else{
-        mvpRat = Number(mvpRat.toFixed(2));
-      }
-
-      const dbWinner = DB.find(function(x){ return x.name === mvpName; });
-      if(dbWinner){
-        dbWinner.mvps = (dbWinner.mvps || 0) + 1;
-        if(dbWinner.price) dbWinner.price = Math.round(dbWinner.price * 1.15);
-      }
-      const rpWinner = st.roster.find(function(x){ return x.name === mvpName; });
-      if(rpWinner){
-        rpWinner.mvps = (rpWinner.mvps || 0) + 1;
-        if(rpWinner.price) rpWinner.price = Math.round(rpWinner.price * 1.15);
-      }
-
-      st.mvpHistory.unshift({ player: mvpName, team: mvpTeam, tourney: t.name, rating: mvpRat });
-      st.rl.unshift("🏅 <b>HLTV MVP турнира " + t.name + ": " + mvpName + " (" + mvpTeam + ")</b> с рейтингом <b>" + mvpRat + "</b>! Цена игрока выросла на +15%.");
-
-      const isMajor = (t.name && t.name.toLowerCase().indexOf("major") !== -1) || ((Array.isArray(t.prz) ? t.prz.at(0) : t.prz) >= 500000);
-      if(isMajor && rankIdx === 0){
-        const goldPay = Math.round(280000 + Math.random() * 140000);
-        if(typeof st.money === "number") st.money += goldPay;
-        else if(typeof st.bal === "number") st.bal += goldPay;
-        st.stickers.unshift({ key: t.id + "_gold", title: "Золотые чемпионские капсулы " + t.name, amount: goldPay });
-        st.rl.unshift("🌟 <b>Вышли чемпионские капсулы " + t.name + "!</b> Дополнительная прибыль со стикеров: <b>+$" + goldPay.toLocaleString() + "</b>!");
-      }
-
-      _origEndTHub(t, placeTxt, prize, rankIdx);
-    };
-  }
-
-  all();
-})();
-</script>
-</body>
-</html>
