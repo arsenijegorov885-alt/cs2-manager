@@ -2544,3 +2544,207 @@ function getOtTarget(myS,foeS){
 
   window.renderLv = function(){
     if(!lv) return;
+<script id="update_mvp_stickers_staff">
+(function(){
+  const STAFF_LIST = Array.of(
+    { id: "coach", role: "Главный тренер", name: "B1ad3 / zonic Style", price: 120000, salary: 8000, desc: "+8% к силе после таймаута, +5 к морали после матчей" },
+    { id: "analyst", role: "Тактический аналитик", name: "Data & Demo Analyst", price: 85000, salary: 5500, desc: "+12% к шансу победы на пистолетках (1-й и 13-й раунд)" },
+    { id: "mental", role: "Ментал и фитнес-тренер", name: "Performance Coach", price: 70000, salary: 4500, desc: "Тренировки игроков дают x1.5 эффекта, меньше спад формы" }
+  );
+
+  function ensureProState(){
+    if(!st.staff) st.staff = {};
+    if(!st.stickers) st.stickers = Array.of();
+    if(!st.mvpHistory) st.mvpHistory = Array.of();
+    if(!st.tStats) st.tStats = {};
+  }
+
+  function injectHubUI(){
+    if(document.getElementById("proHubPanel")) return;
+    const app = document.querySelector(".app") || document.body;
+    const panel = document.createElement("div");
+    panel.id = "proHubPanel";
+    panel.style.cssText = "background:var(--p);border:1px solid var(--b);border-radius:14px;padding:14px;margin-top:14px";
+    panel.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">' +
+        '<div style="font-weight:800;font-size:15px">🎧 Тренерский штаб, 🎟️ Стикеры Мейджора и 🏅 Зал славы MVP</div>' +
+        '<div id="stickerCounter" style="font-size:12px;color:var(--a);font-weight:700"></div>' +
+      '</div>' +
+      '<div id="staffGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:12px"></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+        '<div style="background:var(--c);border:1px solid var(--b);border-radius:10px;padding:10px">' +
+          '<div style="font-weight:700;font-size:13px;margin-bottom:6px">🎟️ Капсулы стикеров клуба</div>' +
+          '<div id="stickersList" style="font-size:12px;color:var(--m);max-height:110px;overflow:auto"></div>' +
+        '</div>' +
+        '<div style="background:var(--c);border:1px solid var(--b);border-radius:10px;padding:10px">' +
+          '<div style="font-weight:700;font-size:13px;margin-bottom:6px">🏅 Медали MVP турниров</div>' +
+          '<div id="mvpList" style="font-size:12px;color:var(--m);max-height:110px;overflow:auto"></div>' +
+        '</div>' +
+      '</div>';
+    app.appendChild(panel);
+  }
+
+  window.hireStaff = function(id){
+    ensureProState();
+    const item = STAFF_LIST.find(function(x){ return x.id === id; });
+    if(!item || st.staff[id]) return;
+    if((st.money || st.bal || 0) < item.price) return alert("Недостаточно бюджета клуба ($" + item.price.toLocaleString() + ")!");
+    if(typeof st.money === "number") st.money -= item.price;
+    else if(typeof st.bal === "number") st.bal -= item.price;
+    st.staff[id] = true;
+    st.rl.unshift("🎧 В штаб клуба нанят <b>" + item.role + "</b> (" + item.desc + ")!");
+    all();
+  };
+
+  window.fireStaff = function(id){
+    ensureProState();
+    const item = STAFF_LIST.find(function(x){ return x.id === id; });
+    if(!item || !st.staff[id]) return;
+    delete st.staff[id];
+    st.rl.unshift("🚪 Специалист <b>" + item.role + "</b> покинул тренерский штаб.");
+    all();
+  };
+
+  function checkMajorStickers(){
+    ensureProState();
+    if(!st.tid) return;
+    const t = TR.find(function(x){ return x.id === st.tid || x.name === st.tid; });
+    if(!t) return;
+    const isMajor = (t.name && t.name.toLowerCase().indexOf("major") !== -1) || (t.tier && String(t.tier).toLowerCase().indexOf("major") !== -1) || ((Array.isArray(t.prz) ? t.prz.at(0) : t.prz) >= 500000);
+    if(!isMajor) return;
+
+    const key = t.id + "_base";
+    if(!st.stickers.some(function(s){ return s.key === key; })){
+      const clubPts = (st.hltvClubs && st.hltvClubs[st.club]) ? (st.hltvClubs[st.club].pts || 300) : 300;
+      const payout = Math.round(160000 + clubPts * 320 + Math.random() * 90000);
+      if(typeof st.money === "number") st.money += payout;
+      else if(typeof st.bal === "number") st.bal += payout;
+      st.stickers.unshift({ key: key, title: "Капсула " + t.name, amount: payout });
+      st.rl.unshift("🎟️ <b>Вышли стикеры клуба к " + t.name + "!</b> Доля от продаж капсул Valve: <b>+$" + payout.toLocaleString() + "</b>!");
+    }
+  }
+
+  function renderProHub(){
+    ensureProState();
+    injectHubUI();
+    const sg = document.getElementById("staffGrid");
+    if(sg){
+      sg.innerHTML = STAFF_LIST.map(function(item){
+        const hired = Boolean(st.staff[item.id]);
+        return '<div style="background:var(--c);border:1px solid ' + (hired ? "var(--g)" : "var(--b)") + ';border-radius:10px;padding:10px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">' +
+            '<b>' + item.role + '</b>' +
+            '<span style="font-size:11px;color:' + (hired ? "var(--g)" : "var(--a)") + ';font-weight:700">' + (hired ? "✓ В ШТАБЕ" : "$" + item.price.toLocaleString()) + '</span>' +
+          '</div>' +
+          '<div style="font-size:11px;color:var(--m);margin-bottom:8px">' + item.desc + '</div>' +
+          (hired
+            ? '<button class="btn br" style="width:100%;padding:5px;font-size:11px" onclick="fireStaff(\'' + item.id + '\')">Расторгнуть контракт</button>'
+            : '<button class="btn bg" style="width:100%;padding:5px;font-size:11px" onclick="hireStaff(\'' + item.id + '\')">Нанять специалиста</button>') +
+        '</div>';
+      }).join("");
+    }
+
+    const totalStickers = st.stickers.reduce(function(acc, x){ return acc + x.amount; }, 0);
+    const sc = document.getElementById("stickerCounter");
+    if(sc) sc.innerText = "Всего со стикеров: $" + totalStickers.toLocaleString() + " • Медалей MVP в клубе: " + st.mvpHistory.filter(function(m){ return m.team === st.club; }).length;
+
+    const sl = document.getElementById("stickersList");
+    if(sl){
+      sl.innerHTML = st.stickers.length
+        ? st.stickers.map(function(x){ return '<div style="padding:3px 0;border-bottom:1px solid #1e2638">🎟️ <b>' + x.title + '</b> — <span style="color:var(--g)">+$' + x.amount.toLocaleString() + '</span></div>'; }).join("")
+        : 'Выйдите на турнир уровня <b>Major</b>, чтобы Valve выпустили командные и автограф-стикеры!';
+    }
+
+    const ml = document.getElementById("mvpList");
+    if(ml){
+      ml.innerHTML = st.mvpHistory.length
+        ? st.mvpHistory.map(function(m){ return '<div style="padding:3px 0;border-bottom:1px solid #1e2638">🏅 <b>' + m.player + '</b> (' + m.team + ') — ' + m.tourney + ' <b style="color:var(--a)">[' + m.rating + ']</b></div>'; }).join("")
+        : 'Сыграйте турнир до конца, чтобы вручить первую медаль <b>HLTV MVP</b>!';
+    }
+  }
+
+  const _origAllHub = window.all;
+  window.all = function(){
+    ensureProState();
+    checkMajorStickers();
+    _origAllHub();
+    renderProHub();
+  };
+
+  if(typeof window.trainPlayer === "function"){
+    const _origTrain = window.trainPlayer;
+    window.trainPlayer = function(idx){
+      ensureProState();
+      _origTrain(idx);
+      if(st.staff && st.staff.mental && st.roster && st.roster.at(idx)){
+        const p = st.roster.at(idx);
+        p.liveHltv = Number(Math.min(1.65, (p.liveHltv || p.hltv) + 0.01).toFixed(2));
+        const dbP = DB.find(function(x){ return x.name === p.name; });
+        if(dbP) dbP.liveHltv = p.liveHltv;
+        st.rl.unshift("💪 <b>Performance Coach</b> усилил эффект тренировки для <b>" + p.name + "</b>!");
+        all();
+      }
+    };
+  }
+
+  const _origStepHub = window.stepLvRound;
+  window.stepLvRound = function(){
+    if(!lv || lv.mapFinished) return _origStepHub();
+    ensureProState();
+    const rn = lv.myScore + lv.foeScore + 1;
+    if(st.staff && st.staff.analyst && (rn === 1 || rn === 13)){
+      lv.callBonus = (lv.callBonus || 0) + 1;
+    }
+    if(st.staff && st.staff.coach && lv.justTimedOut){
+      lv.callBonus = (lv.callBonus || 0) + 1;
+      lv.justTimedOut = false;
+    }
+    return _origStepHub();
+  };
+
+  if(typeof window.useTimeout === "function"){
+    const _origUseTo = window.useTimeout;
+    window.useTimeout = function(){
+      _origUseTo();
+      if(lv) lv.justTimedOut = true;
+    };
+  }
+
+  const _origFinishSeriesHub = window.finishLvSeries;
+  window.finishLvSeries = function(){
+    ensureProState();
+    if(lv && lv.t && lv.players){
+      const tid = lv.t.id;
+      if(!st.tStats[tid]) st.tStats[tid] = {};
+      const mapsCnt = Math.max(1, (lv.myMaps || 0) + (lv.foeMaps || 0));
+      lv.players.forEach(function(lp){
+        const r = Math.max(0.55, Math.min(1.95, 0.72 + (lp.k / (mapsCnt * 21)) * 0.65 - (lp.d / (mapsCnt * 21)) * 0.25));
+        if(!st.tStats[tid][lp.name]) st.tStats[tid][lp.name] = { sum: 0, maps: 0 };
+        st.tStats[tid][lp.name].sum += r * mapsCnt;
+        st.tStats[tid][lp.name].maps += mapsCnt;
+      });
+    }
+    if(st.staff && st.staff.coach){
+      st.morale = Math.min(100, (st.morale || 70) + 4);
+    }
+    _origFinishSeriesHub();
+  };
+
+  if(typeof window.endT === "function"){
+    const _origEndTHub = window.endT;
+    window.endT = function(t, placeTxt, prize, rankIdx){
+      ensureProState();
+      let mvpName = "", mvpTeam = st.club, mvpRat = 0;
+      const stats = (t && st.tStats && st.tStats[t.id]) ? st.tStats[t.id] : null;
+      if(rankIdx <= 1 && stats){
+        Object.keys(stats).forEach(function(nm){
+          const avg = stats[nm].sum / Math.max(1, stats[nm].maps);
+          if(avg > mvpRat){ mvpRat = avg; mvpName = nm; }
+        });
+      }
+      if(!mvpName){
+        const foesArr = Array.isArray(t.foes) ? t.foes : Array.of("Team Spirit");
+        mvpTeam = foesArr.at(foesArr.length - 1) || "Team Spirit";
+        const foeStars = DB.filter(function(x){ return x.team === mvpTeam; });
+        const star = foeStars.at(0) || DB.at(0);
+        mvpName = star ? star.name : "donk";
