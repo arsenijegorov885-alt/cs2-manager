@@ -2361,7 +2361,7 @@ function getOtTarget(myS,foeS){
       window.parent.postMessage({loaded: true}, "*")
     }
   </script>
-</body></html>
+
 <script id="update_pro_pack">
 (function(){
   const ALL_MAPS_PRO = Array.of("Mirage", "Inferno", "Nuke", "Ancient", "Anubis", "Dust2", "Cache");
@@ -2748,3 +2748,40 @@ function getOtTarget(myS,foeS){
         const foeStars = DB.filter(function(x){ return x.team === mvpTeam; });
         const star = foeStars.at(0) || DB.at(0);
         mvpName = star ? star.name : "donk";
+        mvpRat = Number((1.24 + Math.random() * 0.18).toFixed(2));
+      }else{
+        mvpRat = Number(mvpRat.toFixed(2));
+      }
+
+      const dbWinner = DB.find(function(x){ return x.name === mvpName; });
+      if(dbWinner){
+        dbWinner.mvps = (dbWinner.mvps || 0) + 1;
+        if(dbWinner.price) dbWinner.price = Math.round(dbWinner.price * 1.15);
+      }
+      const rpWinner = st.roster.find(function(x){ return x.name === mvpName; });
+      if(rpWinner){
+        rpWinner.mvps = (rpWinner.mvps || 0) + 1;
+        if(rpWinner.price) rpWinner.price = Math.round(rpWinner.price * 1.15);
+      }
+
+      st.mvpHistory.unshift({ player: mvpName, team: mvpTeam, tourney: t.name, rating: mvpRat });
+      st.rl.unshift("🏅 <b>HLTV MVP турнира " + t.name + ": " + mvpName + " (" + mvpTeam + ")</b> с рейтингом <b>" + mvpRat + "</b>! Цена игрока выросла на +15%.");
+
+      const isMajor = (t.name && t.name.toLowerCase().indexOf("major") !== -1) || ((Array.isArray(t.prz) ? t.prz.at(0) : t.prz) >= 500000);
+      if(isMajor && rankIdx === 0){
+        const goldPay = Math.round(280000 + Math.random() * 140000);
+        if(typeof st.money === "number") st.money += goldPay;
+        else if(typeof st.bal === "number") st.bal += goldPay;
+        st.stickers.unshift({ key: t.id + "_gold", title: "Золотые чемпионские капсулы " + t.name, amount: goldPay });
+        st.rl.unshift("🌟 <b>Вышли чемпионские капсулы " + t.name + "!</b> Дополнительная прибыль со стикеров: <b>+$" + goldPay.toLocaleString() + "</b>!");
+      }
+
+      _origEndTHub(t, placeTxt, prize, rankIdx);
+    };
+  }
+
+  all();
+})();
+</script>
+</body>
+</html>
